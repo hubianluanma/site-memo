@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>备忘录</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body data-surface="popup">
+  <div class="app" id="app">
+    <div class="stage no-animate" id="stage">
+      <section class="screen" id="listScreen">
+        <header class="toolbar">
+          <div class="toolbar-side">
+            <button type="button" class="icon-btn" id="composeBtn" aria-label="新建备忘">
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M9 3.75v10.5M3.75 9h10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+          <div class="toolbar-title">
+            <h1>备忘录</h1>
+            <p class="toolbar-sub" id="contextLabel">正在读取当前网站</p>
+          </div>
+          <div class="toolbar-side toolbar-side-end">
+            <button type="button" class="icon-btn" id="panelBtn" aria-label="在侧边栏打开" hidden>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <rect x="2" y="3" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                <path d="M7 3.5v11" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div class="filters">
+          <div class="segment" role="tablist" aria-label="查看范围">
+            <button type="button" class="segment-btn" id="scopeSite" role="tab" aria-selected="true">当前网站</button>
+            <button type="button" class="segment-btn" id="scopeAll" role="tab" aria-selected="false">全部</button>
+          </div>
+          <div class="search" role="search">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 15 15">
+                <circle cx="6.5" cy="6.5" r="4.25" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                <path d="M10 10.2L12.6 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <input id="searchInput" type="text" placeholder="搜索" autocomplete="off" spellcheck="false" aria-label="搜索" />
+            <button type="button" class="search-clear" id="searchClear" aria-label="清除搜索" hidden>
+              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                <path d="M1.2 1.2l5.6 5.6M6.8 1.2L1.2 6.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+          <div class="tag-scroller" id="tagScroller" role="toolbar" aria-label="按标签筛选" hidden></div>
+        </div>
+        <div class="list-scroll" id="listScroll">
+          <div class="column" id="listContent"></div>
+          <div class="column">
+            <section class="group data-group" aria-label="备份">
+              <button type="button" class="data-row" id="exportBtn">导出</button>
+              <button type="button" class="data-row" id="importBtn">导入</button>
+            </section>
+          </div>
+        </div>
+        <input id="importFile" type="file" accept="application/json,.json" hidden />
+      </section>
+
+      <section class="screen" id="editorScreen" inert>
+        <header class="toolbar toolbar-editor">
+          <div class="toolbar-side">
+            <button type="button" class="text-btn" id="backBtn">
+              <svg width="11" height="18" viewBox="0 0 11 18" aria-hidden="true">
+                <path d="M9.2 1.4L1.6 9l7.6 7.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>备忘录</span>
+            </button>
+          </div>
+          <p class="save-state" id="saveState" aria-live="polite"></p>
+          <div class="toolbar-side toolbar-side-end"></div>
+        </header>
+        <div class="editor-scroll" id="editorScroll">
+          <div class="column">
+            <input id="titleInput" class="title-input" type="text" placeholder="标题" maxlength="200" autocomplete="off" aria-label="标题" />
+            <textarea id="bodyInput" class="body-input" placeholder="开始记录…" rows="6" aria-label="正文"></textarea>
+            <section class="group" id="linkGroup" aria-label="链接" hidden></section>
+            <section class="group" aria-label="整理">
+              <div class="group-row">
+                <label for="hostInput">网站</label>
+                <input id="hostInput" type="text" placeholder="不关联" spellcheck="false" autocapitalize="off" autocomplete="off" />
+              </div>
+              <div class="group-row" id="pinRow">
+                <span>置顶</span>
+                <button type="button" class="switch" id="pinSwitch" role="switch" aria-checked="false" aria-label="置顶">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+            </section>
+            <div class="hint-row">
+              <p id="hostHint"></p>
+              <button type="button" id="useHostBtn" hidden>使用当前网站</button>
+            </div>
+            <section class="group" aria-label="标签">
+              <div class="tag-block">
+                <div class="tag-block-label" id="tagsLabel">标签</div>
+                <div class="tag-editor" id="tagEditor">
+                  <input id="tagInput" class="tag-input" type="text" placeholder="添加标签" aria-labelledby="tagsLabel" autocomplete="off" spellcheck="false" />
+                </div>
+              </div>
+            </section>
+            <section class="group">
+              <button type="button" class="danger-row" id="deleteBtn">删除备忘</button>
+            </section>
+            <p class="meta-foot" id="metaFoot"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="suggest" id="suggest" role="listbox" aria-label="已有标签" hidden></div>
+    <div class="menu" id="rowMenu" role="menu" hidden>
+      <button type="button" role="menuitem" id="menuCopy">复制</button>
+      <div class="menu-sep"></div>
+      <button type="button" role="menuitem" class="is-danger" id="menuDelete">删除</button>
+    </div>
+    <div class="scrim" id="scrim" hidden>
+      <div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle" aria-describedby="alertMessage">
+        <h2 id="alertTitle">删除这条备忘？</h2>
+        <p id="alertMessage">删除后无法恢复。</p>
+        <div class="alert-actions">
+          <button type="button" class="alert-btn" id="alertCancel">取消</button>
+          <button type="button" class="alert-btn alert-btn-danger" id="alertConfirm">删除</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "chrome-note",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test lib/model.test.js"
+  }
+}
