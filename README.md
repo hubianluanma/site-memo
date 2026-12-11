@@ -2,6 +2,8 @@
 
 [中文说明](README.zh.md)
 
+![打开网站，就看到备忘](promo/cover.png)
+
 Site Memo is a Chrome extension for plain-text notes grouped by the website you have open. Notes for the current site show up together, and you can add your own tags to filter them. Selected text can be saved from the right-click menu. Everything stays in local storage on your device, and you can export your notes to a file or import them back.
 
 The name inside Chrome is 备忘录. Chrome 116 or later is required.
