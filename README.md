@@ -38,6 +38,8 @@ Copy from the list copies the body only. Notes are removed from this device when
 
 Notes, tags, and site names are stored with `chrome.storage.local`. Nothing is uploaded. The `tabs` permission is used to read the hostname of the open tab so notes can be matched and the badge can be updated. The extension does not keep a browsing history.
 
+See the [privacy policy](PRIVACY.md).
+
 ## Development
 
 ```bash
