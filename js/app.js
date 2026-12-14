@@ -739,6 +739,8 @@ function render() {
 function renderToolbar() {
   scopeSite.setAttribute('aria-selected', String(state.scope === 'site'));
   scopeAll.setAttribute('aria-selected', String(state.scope === 'all'));
+  const scopeSegment = $('scopeSegment');
+  if (scopeSegment) scopeSegment.dataset.scope = state.scope;
   const count = visibleNotes().length;
   contextLabel.textContent = state.scope === 'site'
     ? (state.currentHost ? t('countSite', { host: state.currentHost, count }) : t('cannotClassify'))

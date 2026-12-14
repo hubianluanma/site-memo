@@ -274,22 +274,41 @@ input, textarea { color: inherit; }
 }
 
 .segment {
+  position: relative;
   display: flex;
   height: 32px;
   padding: 2px;
   border-radius: 9px;
   background: var(--fill);
 }
+.segment-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  border-radius: 7px;
+  background: var(--segment);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04);
+  transform: translateX(0);
+  transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1);
+  z-index: 0;
+}
+.segment[data-scope="all"] .segment-thumb {
+  transform: translateX(100%);
+}
+.stage.no-animate .segment-thumb { transition: none; }
 .segment-btn {
+  position: relative;
+  z-index: 1;
   flex: 1;
   border-radius: 7px;
+  background: transparent;
   font-size: 13px;
   font-weight: 500;
   color: var(--label);
 }
 .segment-btn[aria-selected="true"] {
-  background: var(--segment);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 0.5px rgba(0, 0, 0, 0.04);
   font-weight: 600;
 }
 
