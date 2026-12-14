@@ -21,6 +21,8 @@ import {
   sanitizeNotes,
   splitTags,
 } from '../lib/model.js';
+import { languageLabel, setLanguage, t } from '../lib/i18n.js';
+import { createLock, isValidPasscode, normalizePasscode, sanitizeLock, verifyLock } from '../lib/lock.js';
 
 const params = new URLSearchParams(location.search);
 const isExtension = Boolean(globalThis.chrome?.storage?.local);
@@ -33,6 +35,7 @@ const stage = $('stage');
 const listScreen = $('listScreen');
 const editorScreen = $('editorScreen');
 const composeBtn = $('composeBtn');
+const settingsBtn = $('settingsBtn');
 const panelBtn = $('panelBtn');
 const contextLabel = $('contextLabel');
 const scopeSite = $('scopeSite');
@@ -42,9 +45,26 @@ const searchClear = $('searchClear');
 const tagScroller = $('tagScroller');
 const listScroll = $('listScroll');
 const listContent = $('listContent');
+const settingsScreen = $('settingsScreen');
+const settingsScroll = $('settingsScroll');
+const settingsBackBtn = $('settingsBackBtn');
+const settingsHome = $('settingsHome');
+const settingsLockPane = $('settingsLockPane');
+const settingsLanguagePane = $('settingsLanguagePane');
+const languageBtn = $('languageBtn');
+const lockChangeBtn = $('lockChangeBtn');
+const lockDisableBtn = $('lockDisableBtn');
+const langZhBtn = $('langZhBtn');
+const langEnBtn = $('langEnBtn');
+const langZhCheck = $('langZhCheck');
+const langEnCheck = $('langEnCheck');
+const languageValue = $('languageValue');
+const lockBtn = $('lockBtn');
+const lockValue = $('lockValue');
 const exportBtn = $('exportBtn');
 const importBtn = $('importBtn');
 const importFile = $('importFile');
+const appVersion = $('appVersion');
 const backBtn = $('backBtn');
 const saveState = $('saveState');
 const editorScroll = $('editorScroll');
@@ -69,6 +89,20 @@ const alertTitle = $('alertTitle');
 const alertMessage = $('alertMessage');
 const alertCancel = $('alertCancel');
 const alertConfirm = $('alertConfirm');
+const sheetScrim = $('sheetScrim');
+const sheet = $('sheet');
+const sheetTitle = $('sheetTitle');
+const sheetMessage = $('sheetMessage');
+const sheetBody = $('sheetBody');
+const sheetActions = $('sheetActions');
+const sheetCancelWrap = $('sheetCancelWrap');
+const lockGate = $('lockGate');
+const lockGateTitle = $('lockGateTitle');
+const lockGateHint = $('lockGateHint');
+const lockGatePin = $('lockGatePin');
+const lockUnlockBtn = $('lockUnlockBtn');
+const lockGateError = $('lockGateError');
+let gatePin = null;
 const toastEl = $('toast');
 
 const state = {
@@ -89,6 +123,12 @@ const state = {
   suggestMoved: false,
   menuNoteId: null,
   deleteId: null,
+  language: 'zh',
+  lock: null,
+  unlocked: false,
+  sheetMode: null,
+  pendingPasscode: '',
+  settingsPane: 'home',
 };
 
 const storage = {
@@ -129,11 +169,460 @@ function persistNotes() {
   return persistChain;
 }
 
+function persistSettings() {
+  return storage.set({
+    language: state.language,
+    lock: state.lock,
+  });
+}
+
+async function setSessionUnlocked(value) {
+  state.unlocked = value;
+  if (isExtension && chrome.storage?.session) {
+    try {
+      await chrome.storage.session.set({ unlocked: value });
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+async function readSessionUnlocked() {
+  if (isExtension && chrome.storage?.session) {
+    try {
+      const data = await chrome.storage.session.get({ unlocked: false });
+      return Boolean(data.unlocked);
+    } catch {
+      return false;
+    }
+  }
+  return state.unlocked;
+}
+
 function toast(message) {
   toastEl.textContent = message;
   toastEl.classList.add('is-on');
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => toastEl.classList.remove('is-on'), 1600);
+}
+
+function text(id, value) {
+  const node = $(id);
+  if (node) node.textContent = value;
+}
+
+function applyStaticI18n() {
+  document.documentElement.lang = state.language === 'en' ? 'en' : 'zh-CN';
+  document.title = t('appName');
+  const backLabel = settingsBackBtn?.querySelector('span');
+  if (backLabel) backLabel.textContent = t('back');
+  const editorBack = backBtn?.querySelector('span');
+  if (editorBack) editorBack.textContent = t('back');
+  composeBtn?.setAttribute('aria-label', t('compose'));
+  settingsBtn?.setAttribute('aria-label', t('settings'));
+  panelBtn?.setAttribute('aria-label', t('openPanel'));
+  const listTitle = document.querySelector('#listScreen .toolbar-title h1');
+  if (listTitle) listTitle.textContent = t('appName');
+  const settingsTitle = document.querySelector('#settingsScreen .toolbar-title h1');
+  if (settingsTitle) settingsTitle.textContent = t('settings');
+  scopeSite.textContent = t('scopeSite');
+  scopeAll.textContent = t('scopeAll');
+  searchInput.placeholder = t('search');
+  searchClear?.setAttribute('aria-label', t('clearSearch'));
+  titleInput.placeholder = t('titlePlaceholder');
+  bodyInput.placeholder = t('bodyPlaceholder');
+  const hostLabel = document.querySelector('label[for="hostInput"]');
+  if (hostLabel) hostLabel.textContent = t('hostLabel');
+  hostInput.placeholder = t('hostPlaceholder');
+  const pinLabel = pinRow?.querySelector('span');
+  if (pinLabel) pinLabel.textContent = t('pin');
+  pinSwitch?.setAttribute('aria-label', t('pin'));
+  useHostBtn.textContent = t('useCurrentHost');
+  text('tagsLabel', t('tags'));
+  deleteBtn.textContent = t('deleteNote');
+  menuCopy.textContent = t('copy');
+  menuDelete.textContent = t('delete');
+  alertCancel.textContent = t('cancel');
+  alertConfirm.textContent = t('delete');
+  text('settingsGeneralLabel', t('settingsGeneral'));
+  text('settingsDataLabel', t('settingsData'));
+  text('settingsAboutLabel', t('settingsAbout'));
+  text('languageLabel', t('settingsLanguage'));
+  text('lockLabel', t('settingsLock'));
+  text('exportLabel', t('settingsExport'));
+  text('importLabel', t('settingsImport'));
+  text('versionLabel', t('settingsVersion'));
+  languageValue.textContent = languageLabel(state.language);
+  lockValue.textContent = state.lock ? t('lockOn') : t('lockOff');
+  text('lockChangeLabel', t('lockChange'));
+  text('lockDisableLabel', t('lockDisable'));
+  text('langZhLabel', t('languageZh'));
+  text('langEnLabel', t('languageEn'));
+  syncSettingsChrome();
+  lockGateTitle.textContent = t('lockTitle');
+  lockGateHint.textContent = t('lockHint');
+  lockUnlockBtn.textContent = t('lockUnlock');
+  suggest?.setAttribute('aria-label', t('existingTags'));
+}
+
+function closeSheet() {
+  sheetScrim.hidden = true;
+  sheet.classList.remove('is-menu');
+  sheetBody.replaceChildren();
+  sheetActions.replaceChildren();
+  sheetActions.className = 'sheet-actions';
+  sheetActions.hidden = false;
+  sheetCancelWrap.hidden = true;
+  sheetCancelWrap.replaceChildren();
+  sheetMessage.hidden = true;
+  sheetMessage.textContent = '';
+  state.sheetMode = null;
+  state.pendingPasscode = '';
+  stage.inert = !scrim.hidden || !lockGate.hidden;
+}
+
+function openSheet({ title, message = '', body, actions, actionLayout = 'row' }) {
+  const list = Array.isArray(actions) ? actions : [];
+  const cancelBtn = actionLayout === 'stack'
+    ? list.find((item) => item.classList.contains('is-cancel'))
+    : null;
+  const mainActions = cancelBtn
+    ? list.filter((item) => item !== cancelBtn)
+    : list;
+
+  sheet.classList.toggle('is-menu', actionLayout === 'stack');
+  sheetTitle.textContent = title;
+  if (message) {
+    sheetMessage.hidden = false;
+    sheetMessage.textContent = message;
+  } else {
+    sheetMessage.hidden = true;
+    sheetMessage.textContent = '';
+  }
+  sheetBody.replaceChildren(...(Array.isArray(body) ? body : [body]).filter(Boolean));
+  sheetActions.className = `sheet-actions is-${actionLayout}`;
+  sheetActions.replaceChildren(...mainActions);
+  sheetActions.hidden = mainActions.length === 0;
+
+  if (cancelBtn) {
+    sheetCancelWrap.hidden = false;
+    sheetCancelWrap.replaceChildren(cancelBtn);
+  } else {
+    sheetCancelWrap.hidden = true;
+    sheetCancelWrap.replaceChildren();
+  }
+
+  sheetScrim.hidden = false;
+  stage.inert = true;
+}
+
+function sheetButton(label, onClick, { danger = false, cancel = false } = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = danger ? 'alert-btn alert-btn-danger' : 'alert-btn';
+  if (cancel) button.classList.add('is-cancel');
+  button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function pinValue(field) {
+  if (!field) return '';
+  return [...field.querySelectorAll('.pin-cell')].map((cell) => cell.value).join('');
+}
+
+function clearPin(field) {
+  if (!field) return;
+  for (const cell of field.querySelectorAll('.pin-cell')) cell.value = '';
+}
+
+function focusPin(field, index = 0) {
+  const cells = [...(field?.querySelectorAll('.pin-cell') || [])];
+  const target = cells[Math.max(0, Math.min(index, cells.length - 1))];
+  target?.focus({ preventScroll: true });
+  target?.select?.();
+}
+
+function fillPin(field, digits) {
+  if (!field) return;
+  const cells = [...field.querySelectorAll('.pin-cell')];
+  const clean = normalizePasscode(digits);
+  cells.forEach((cell, index) => {
+    cell.value = clean[index] || '';
+  });
+}
+
+function createPinField({ id = 'sheetPin', onComplete } = {}) {
+  const field = document.createElement('div');
+  field.className = 'pin-field';
+  field.id = id;
+  field.setAttribute('role', 'group');
+  field.setAttribute('aria-label', t('settingsLock'));
+  const cells = [];
+  for (let i = 0; i < 6; i += 1) {
+    const cell = document.createElement('input');
+    cell.className = 'pin-cell';
+    cell.type = 'password';
+    cell.inputMode = 'numeric';
+    cell.pattern = '[0-9]*';
+    cell.maxLength = 1;
+    cell.autocomplete = 'off';
+    cell.setAttribute('aria-label', `${i + 1}`);
+    cell.addEventListener('input', () => {
+      const digit = cell.value.replace(/\D/g, '').slice(-1);
+      cell.value = digit;
+      if (digit && i < 5) focusPin(field, i + 1);
+      const value = pinValue(field);
+      if (value.length === 6) onComplete?.(value);
+    });
+    cell.addEventListener('keydown', (event) => {
+      if (event.key === 'Backspace' && !cell.value && i > 0) {
+        event.preventDefault();
+        cells[i - 1].value = '';
+        focusPin(field, i - 1);
+        return;
+      }
+      if (event.key === 'ArrowLeft' && i > 0) {
+        event.preventDefault();
+        focusPin(field, i - 1);
+        return;
+      }
+      if (event.key === 'ArrowRight' && i < 5) {
+        event.preventDefault();
+        focusPin(field, i + 1);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const value = pinValue(field);
+        if (value.length === 6) onComplete?.(value);
+      }
+    });
+    cell.addEventListener('paste', (event) => {
+      event.preventDefault();
+      const text = event.clipboardData?.getData('text') || '';
+      fillPin(field, text);
+      const value = pinValue(field);
+      focusPin(field, Math.min(value.length, 5));
+      if (value.length === 6) onComplete?.(value);
+    });
+    cell.addEventListener('focus', () => cell.select());
+    cells.push(cell);
+    field.append(cell);
+  }
+  return field;
+}
+
+function mountGatePin() {
+  if (!lockGatePin) return;
+  lockGatePin.replaceChildren();
+  gatePin = createPinField({
+    id: 'lockGatePinField',
+    onComplete: () => { unlockWithPasscode(); },
+  });
+  lockGatePin.append(gatePin);
+}
+
+async function syncContextMenuTitle() {
+  if (!isExtension || !chrome.contextMenus?.update) return;
+  try {
+    await chrome.contextMenus.update('save-selection', { title: t('saveSelection') });
+  } catch {
+    /* menu may not exist yet */
+  }
+}
+
+function syncSettingsChrome() {
+  const title = document.querySelector('#settingsScreen .toolbar-title h1');
+  const backLabel = settingsBackBtn?.querySelector('span');
+  const pane = state.settingsPane || 'home';
+  if (settingsHome) settingsHome.hidden = pane !== 'home';
+  if (settingsLockPane) settingsLockPane.hidden = pane !== 'lock';
+  if (settingsLanguagePane) settingsLanguagePane.hidden = pane !== 'language';
+  if (langZhCheck) langZhCheck.hidden = state.language !== 'zh';
+  if (langEnCheck) langEnCheck.hidden = state.language !== 'en';
+  if (!title || !backLabel) return;
+  if (pane === 'lock') {
+    title.textContent = t('settingsLock');
+    backLabel.textContent = t('settings');
+  } else if (pane === 'language') {
+    title.textContent = t('chooseLanguage');
+    backLabel.textContent = t('settings');
+  } else {
+    title.textContent = t('settings');
+    backLabel.textContent = t('back');
+  }
+}
+
+function showSettingsPane(pane) {
+  state.settingsPane = pane;
+  syncSettingsChrome();
+  if (settingsScroll) settingsScroll.scrollTop = 0;
+}
+
+async function chooseLanguage(code) {
+  state.language = setLanguage(code);
+  await persistSettings();
+  await syncContextMenuTitle();
+  applyStaticI18n();
+  render();
+  if (state.view === 'editor') fillEditor();
+}
+
+function openPinSheet({ title, message, mode, primaryLabel, danger = false }) {
+  state.sheetMode = mode;
+  const field = createPinField({
+    id: `sheetPin-${mode}`,
+    onComplete: (value) => {
+      if (mode === 'setup-confirm' || mode === 'change-confirm') confirmLockSheet(value);
+      else submitLockSheet(value, field);
+    },
+  });
+  openSheet({
+    title,
+    message,
+    body: [field],
+    actionLayout: 'row',
+    actions: [
+      sheetButton(t('cancel'), closeSheet, { cancel: true }),
+      sheetButton(primaryLabel, () => {
+        if (mode === 'setup-confirm' || mode === 'change-confirm') confirmLockSheet(pinValue(field));
+        else submitLockSheet(pinValue(field), field);
+      }, { danger }),
+    ],
+  });
+  requestAnimationFrame(() => focusPin(field));
+}
+
+function openLockFlow(mode) {
+  state.pendingPasscode = '';
+  if (mode === 'setup') {
+    openPinSheet({
+      title: t('lockSetupTitle'),
+      message: t('lockEnterNew'),
+      mode: 'setup',
+      primaryLabel: t('lockContinue'),
+    });
+    return;
+  }
+  if (mode === 'change') {
+    openPinSheet({
+      title: t('lockChangeTitle'),
+      message: t('lockEnterCurrent'),
+      mode: 'change-current',
+      primaryLabel: t('lockContinue'),
+    });
+    return;
+  }
+  openPinSheet({
+    title: t('lockDisableTitle'),
+    message: t('lockEnterCurrent'),
+    mode: 'disable',
+    primaryLabel: t('lockDisable'),
+    danger: true,
+  });
+}
+
+async function submitLockSheet(raw, field) {
+  const value = normalizePasscode(raw);
+  if (!isValidPasscode(value)) {
+    toast(t('lockInvalid'));
+    clearPin(field);
+    focusPin(field);
+    return;
+  }
+  if (state.sheetMode === 'setup' || state.sheetMode === 'change-new') {
+    state.pendingPasscode = value;
+    const confirmMode = state.sheetMode === 'change-new' ? 'change-confirm' : 'setup-confirm';
+    openPinSheet({
+      title: confirmMode === 'change-confirm' ? t('lockChangeTitle') : t('lockSetupTitle'),
+      message: t('lockConfirmNew'),
+      mode: confirmMode,
+      primaryLabel: t('lockConfirm'),
+    });
+    return;
+  }
+  if (state.sheetMode === 'disable' || state.sheetMode === 'change-current') {
+    const ok = await verifyLock(state.lock, value);
+    if (!ok) {
+      toast(t('lockWrong'));
+      clearPin(field);
+      focusPin(field);
+      return;
+    }
+    if (state.sheetMode === 'disable') {
+      state.lock = null;
+      await persistSettings();
+      await setSessionUnlocked(true);
+      applyStaticI18n();
+      closeSheet();
+      toast(t('lockDisabled'));
+      updateLockGate();
+      return;
+    }
+    openPinSheet({
+      title: t('lockChangeTitle'),
+      message: t('lockEnterNew'),
+      mode: 'change-new',
+      primaryLabel: t('lockContinue'),
+    });
+  }
+}
+
+async function confirmLockSheet(raw) {
+  const value = normalizePasscode(raw);
+  if (value !== state.pendingPasscode) {
+    toast(t('lockMismatch'));
+    return;
+  }
+  const lock = await createLock(value);
+  if (!lock) {
+    toast(t('lockInvalid'));
+    return;
+  }
+  const changing = state.sheetMode === 'change-confirm';
+  state.lock = lock;
+  await persistSettings();
+  await setSessionUnlocked(true);
+  applyStaticI18n();
+  closeSheet();
+  toast(changing ? t('lockChanged') : t('lockEnabled'));
+  updateLockGate();
+}
+
+function updateLockGate() {
+  const locked = Boolean(state.lock) && !state.unlocked;
+  lockGate.hidden = !locked;
+  stage.inert = locked || !scrim.hidden || !sheetScrim.hidden;
+  if (locked) {
+    if (!gatePin) mountGatePin();
+    lockGateError.hidden = true;
+    clearPin(gatePin);
+    applyStaticI18n();
+    requestAnimationFrame(() => focusPin(gatePin));
+  }
+}
+
+async function unlockWithPasscode() {
+  const value = normalizePasscode(pinValue(gatePin));
+  if (!isValidPasscode(value)) {
+    lockGateError.hidden = false;
+    lockGateError.textContent = t('lockInvalid');
+    clearPin(gatePin);
+    focusPin(gatePin);
+    return;
+  }
+  const ok = await verifyLock(state.lock, value);
+  if (!ok) {
+    lockGateError.hidden = false;
+    lockGateError.textContent = t('lockWrong');
+    clearPin(gatePin);
+    focusPin(gatePin);
+    return;
+  }
+  await setSessionUnlocked(true);
+  lockGateError.hidden = true;
+  updateLockGate();
 }
 
 function demoNotes(now = Date.now()) {
@@ -193,12 +682,43 @@ function visibleNotes() {
 function setView(view) {
   state.view = view;
   const editing = view === 'editor';
+  const settings = view === 'settings';
   stage.classList.toggle('is-editor', editing);
-  listScreen.inert = editing;
+  stage.classList.toggle('is-settings', settings);
+  listScreen.inert = editing || settings;
   editorScreen.inert = !editing;
+  settingsScreen.inert = !settings;
   document.documentElement.scrollLeft = 0;
   document.body.scrollLeft = 0;
   if (!editing) hideSuggest();
+}
+
+function openSettings() {
+  closeMenu();
+  hideSuggest();
+  if (appVersion) {
+    appVersion.textContent = isExtension
+      ? (chrome.runtime.getManifest()?.version || '1.0.0')
+      : '1.0.0';
+  }
+  languageValue.textContent = languageLabel(state.language);
+  lockValue.textContent = state.lock ? t('lockOn') : t('lockOff');
+  showSettingsPane('home');
+  setView('settings');
+}
+
+function closeSettings() {
+  showSettingsPane('home');
+  setView('list');
+  render();
+}
+
+function handleSettingsBack() {
+  if (state.settingsPane !== 'home') {
+    showSettingsPane('home');
+    return;
+  }
+  closeSettings();
 }
 
 function render() {
@@ -213,8 +733,8 @@ function renderToolbar() {
   scopeAll.setAttribute('aria-selected', String(state.scope === 'all'));
   const count = visibleNotes().length;
   contextLabel.textContent = state.scope === 'site'
-    ? (state.currentHost ? `${state.currentHost} · ${count} 条` : '此页面不能归类')
-    : `全部 · ${count} 条`;
+    ? (state.currentHost ? t('countSite', { host: state.currentHost, count }) : t('cannotClassify'))
+    : t('countAll', { count });
   if (searchInput.value !== state.query) searchInput.value = state.query;
   searchClear.hidden = state.query.length === 0;
 }
@@ -279,12 +799,12 @@ function sectionLabel(group) {
   else badge.classList.add('is-plain');
   const name = document.createElement('span');
   name.className = 'name';
-  name.textContent = group.label;
+  name.textContent = group.host || t('uncategorized');
   row.append(badge, name);
   if (group.host && group.host === state.currentHost) {
     const pill = document.createElement('span');
     pill.className = 'current-pill';
-    pill.textContent = '当前';
+    pill.textContent = t('current');
     row.append(pill);
   }
   const count = document.createElement('span');
@@ -354,6 +874,8 @@ function noteButton(note) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'note-main';
+  const head = document.createElement('div');
+  head.className = 'note-head';
   const title = document.createElement('div');
   title.className = 'note-title';
   if (note.pinned) {
@@ -364,9 +886,13 @@ function noteButton(note) {
   }
   const label = document.createElement('span');
   label.className = 'label';
-  label.textContent = displayTitle(note);
+  label.textContent = displayTitle(note, t('untitled'));
   title.append(label);
-  button.append(title);
+  const meta = document.createElement('div');
+  meta.className = 'note-meta';
+  meta.textContent = formatTime(note.updatedAt, Date.now(), state.language);
+  head.append(title, meta);
+  button.append(head);
   const preview = previewText(note);
   if (preview) {
     const text = document.createElement('div');
@@ -376,15 +902,11 @@ function noteButton(note) {
   }
   const tags = noteTags(note);
   if (tags) button.append(tags);
-  const meta = document.createElement('div');
-  meta.className = 'note-meta';
-  meta.textContent = formatTime(note.updatedAt);
-  button.append(meta);
   button.addEventListener('click', () => openEditor(note, false));
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'more-btn';
-  more.setAttribute('aria-label', '更多');
+  more.setAttribute('aria-label', t('more'));
   more.setAttribute('aria-haspopup', 'menu');
   more.setAttribute('aria-expanded', 'false');
   more.append(ellipsisSvg());
@@ -429,12 +951,12 @@ function toggleMenu(note, anchor) {
 async function copyNote(note) {
   const text = note.body.trim();
   if (!text) {
-    toast('没有可复制的正文');
+    toast(t('copyEmpty'));
     return;
   }
   try {
     await navigator.clipboard.writeText(text);
-    toast('已复制');
+    toast(t('copied'));
   } catch {
     const area = document.createElement('textarea');
     area.value = text;
@@ -445,7 +967,7 @@ async function copyNote(note) {
     area.select();
     const copied = document.execCommand('copy');
     area.remove();
-    toast(copied ? '已复制' : '未能复制');
+    toast(copied ? t('copied') : t('copyFailed'));
   }
 }
 
@@ -460,9 +982,9 @@ function emptyState() {
   const body = document.createElement('p');
   wrap.append(glyph, title, body);
   if (filtered) {
-    title.textContent = '没有匹配的备忘';
-    body.textContent = '换个词，或清除标签筛选。';
-    wrap.append(actionButton('清除筛选', () => {
+    title.textContent = t('emptyFilteredTitle');
+    body.textContent = t('emptyFilteredBody');
+    wrap.append(actionButton(t('clearFilters'), () => {
       state.query = '';
       state.tag = null;
       searchInput.value = '';
@@ -471,16 +993,16 @@ function emptyState() {
     return wrap;
   }
   if (state.scope === 'site' && !state.currentHost) {
-    title.textContent = '此页面不能归类';
-    body.textContent = '新标签页没有网站地址，可以先记在「全部」里。';
+    title.textContent = t('emptyUncategorizedTitle');
+    body.textContent = t('emptyUncategorizedBody');
   } else if (state.scope === 'site') {
-    title.textContent = '这个网站还没有备忘';
-    body.textContent = '记下一句只和这里有关的话。';
+    title.textContent = t('emptySiteTitle');
+    body.textContent = t('emptySiteBody');
   } else {
-    title.textContent = '还没有备忘';
-    body.textContent = '从一句想记住的话开始。';
+    title.textContent = t('emptyAllTitle');
+    body.textContent = t('emptyAllBody');
   }
-  wrap.append(actionButton('新建备忘', compose));
+  wrap.append(actionButton(t('compose'), compose));
   return wrap;
 }
 
@@ -496,12 +1018,12 @@ function exportNotes() {
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
   link.href = url;
-  link.download = `备忘录-${stamp}.json`;
+  link.download = `${t('appName')}-${stamp}.json`;
   document.body.append(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  toast('已导出');
+  toast(t('exportDone'));
 }
 
 async function importNotes(file) {
@@ -513,16 +1035,16 @@ async function importNotes(file) {
     incoming = null;
   }
   if (!incoming) {
-    toast('这个文件不能导入');
+    toast(t('importBadFile'));
     return;
   }
   if (!incoming.length) {
-    toast('文件里没有备忘');
+    toast(t('importEmpty'));
     return;
   }
   const merged = mergeNotes(state.notes, incoming);
   if (!merged.added && !merged.updated) {
-    toast('这些备忘已经在了');
+    toast(t('importSame'));
     return;
   }
   state.notes = merged.notes;
@@ -530,13 +1052,13 @@ async function importNotes(file) {
   try {
     await persistNotes();
   } catch {
-    toast('未能存储，请重试');
+    toast(t('saveFailed'));
     return;
   }
   const parts = [];
-  if (merged.added) parts.push(`已导入 ${merged.added} 条`);
-  if (merged.updated) parts.push(`更新 ${merged.updated} 条`);
-  toast(parts.join('，'));
+  if (merged.added) parts.push(t('importAdded', { count: merged.added }));
+  if (merged.updated) parts.push(t('importUpdated', { count: merged.updated }));
+  toast(parts.join(state.language === 'en' ? ', ' : '，'));
 }
 
 function actionButton(text, onClick) {
@@ -573,7 +1095,7 @@ function fillEditor() {
   resizeBody();
   renderLinks();
   updateHostHint();
-  metaFoot.textContent = `创建于 ${formatFullDate(note.createdAt)}`;
+  metaFoot.textContent = t('createdAt', { date: formatFullDate(note.createdAt, state.language) });
   hideSuggest();
 }
 
@@ -645,7 +1167,7 @@ function renderChips() {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'tag-chip';
-    chip.setAttribute('aria-label', `移除标签 ${tag}`);
+    chip.setAttribute('aria-label', t('removeTag', { tag }));
     const label = document.createElement('span');
     label.textContent = tag;
     const mark = document.createElement('span');
@@ -656,7 +1178,7 @@ function renderChips() {
     chip.addEventListener('click', () => removeTag(tag));
     tagEditor.insertBefore(chip, tagInput);
   }
-  tagInput.placeholder = state.draft?.tags.length ? '' : '添加标签';
+  tagInput.placeholder = state.draft?.tags.length ? '' : t('addTag');
 }
 
 function updateHostHint() {
@@ -664,16 +1186,16 @@ function updateHostHint() {
   const host = normalizeHost(hostInput.value);
   const current = state.currentHost;
   if (!current) {
-    hostHint.textContent = '新标签页和浏览器内部页面不能按网站归类。';
+    hostHint.textContent = t('hintInternal');
     useHostBtn.hidden = true;
     return;
   }
   if (host === current) {
-    hostHint.textContent = '已关联当前打开的网站。';
+    hostHint.textContent = t('hintLinked');
     useHostBtn.hidden = true;
     return;
   }
-  hostHint.textContent = host ? `当前打开的是 ${current}` : `留空则不归类。当前打开的是 ${current}`;
+  hostHint.textContent = host ? t('hintOther', { host: current }) : t('hintEmpty', { host: current });
   useHostBtn.hidden = false;
 }
 
@@ -716,7 +1238,7 @@ function scheduleSave() {
 
 function showSaved() {
   if (state.view !== 'editor' || document.visibilityState === 'hidden') return;
-  saveState.textContent = '已存储';
+  saveState.textContent = t('saved');
   saveState.classList.add('is-visible');
   clearTimeout(state.saveStateTimer);
   state.saveStateTimer = setTimeout(() => saveState.classList.remove('is-visible'), 1200);
@@ -742,7 +1264,7 @@ function flushSave({ forceHost = false } = {}) {
   state.draftIsNew = false;
   return persistNotes().then(showSaved).catch(() => {
     state.dirty = true;
-    toast('未能存储，请重试');
+    toast(t('saveFailed'));
   });
 }
 
@@ -801,7 +1323,7 @@ function commitTag(raw) {
   for (const tag of parts) {
     if (state.draft.tags.some((item) => sameTag(item, tag))) continue;
     if (state.draft.tags.length >= 12) {
-      toast('最多 12 个标签');
+      toast(t('tagLimit'));
       break;
     }
     state.draft.tags.push(tag);
@@ -879,10 +1401,12 @@ function openAlert(note = state.draft) {
   closeMenu();
   state.deleteId = note.id;
   const named = note.title.trim() || note.body.trim();
-  const title = displayTitle(note);
+  const title = displayTitle(note, t('untitled'));
   const short = title.length > 18 ? `${title.slice(0, 18)}…` : title;
-  alertTitle.textContent = named && title !== '无标题' ? `删除「${short}」？` : '删除这条备忘？';
-  alertMessage.textContent = '删除后无法恢复。';
+  alertTitle.textContent = named && title !== t('untitled')
+    ? t('alertDeleteNamed', { title: short })
+    : t('alertDeleteTitle');
+  alertMessage.textContent = t('alertDeleteBody');
   scrim.hidden = false;
   stage.inert = true;
   alertCancel.focus({ preventScroll: true });
@@ -890,7 +1414,7 @@ function openAlert(note = state.draft) {
 
 function closeAlert() {
   scrim.hidden = true;
-  stage.inert = false;
+  stage.inert = !lockGate.hidden || !sheetScrim.hidden;
   if (state.view === 'editor') editorScreen.inert = false;
 }
 
@@ -910,7 +1434,7 @@ async function doDelete() {
     try {
       await persistNotes();
     } catch {
-      toast('未能删除，请重试');
+      toast(t('deleteFailed'));
     }
   }
   render();
@@ -936,7 +1460,7 @@ function applyIncoming(raw) {
     state.draft = null;
     state.dirty = false;
     setView('list');
-    toast('这条备忘已在另一处删除');
+    toast(t('deletedElsewhere'));
   }
   render();
 }
@@ -996,7 +1520,7 @@ function bind() {
       await chrome.sidePanel.open({ windowId: tab.windowId });
       window.close();
     } catch {
-      toast('无法打开侧边栏');
+      toast(t('panelFailed'));
     }
   });
   scopeSite.addEventListener('click', () => setScope('site'));
@@ -1010,6 +1534,21 @@ function bind() {
     searchInput.value = '';
     searchInput.focus({ preventScroll: true });
     render();
+  });
+  settingsBtn.addEventListener('click', openSettings);
+  settingsBackBtn.addEventListener('click', handleSettingsBack);
+  languageBtn.addEventListener('click', () => showSettingsPane('language'));
+  langZhBtn.addEventListener('click', () => { chooseLanguage('zh'); });
+  langEnBtn.addEventListener('click', () => { chooseLanguage('en'); });
+  lockBtn.addEventListener('click', () => {
+    if (state.lock) showSettingsPane('lock');
+    else openLockFlow('setup');
+  });
+  lockChangeBtn.addEventListener('click', () => openLockFlow('change'));
+  lockDisableBtn.addEventListener('click', () => openLockFlow('disable'));
+  lockUnlockBtn.addEventListener('click', unlockWithPasscode);
+  sheetScrim.addEventListener('click', (event) => {
+    if (event.target === sheetScrim) closeSheet();
   });
   exportBtn.addEventListener('click', exportNotes);
   importBtn.addEventListener('click', () => {
@@ -1151,6 +1690,11 @@ function bind() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (!scrim.hidden) return;
+      if (!lockGate.hidden) return;
+      if (!sheetScrim.hidden) {
+        closeSheet();
+        return;
+      }
       if (!rowMenu.hidden) {
         closeMenu();
         return;
@@ -1168,6 +1712,10 @@ function bind() {
         back();
         return;
       }
+      if (state.view === 'settings') {
+        handleSettingsBack();
+        return;
+      }
       if (state.query || state.tag) {
         state.query = '';
         state.tag = null;
@@ -1179,6 +1727,7 @@ function bind() {
     const meta = event.metaKey || event.ctrlKey;
     if (meta && event.key.toLowerCase() === 'n') {
       event.preventDefault();
+      if (state.view === 'settings') closeSettings();
       if (state.view === 'editor') back().then(compose);
       else compose();
       return;
@@ -1215,27 +1764,41 @@ async function init() {
     if (params.get('reset') === '1') {
       localStorage.removeItem(`${prefix}:notes`);
       localStorage.removeItem(`${prefix}:scope`);
+      localStorage.removeItem(`${prefix}:language`);
+      localStorage.removeItem(`${prefix}:lock`);
     }
   }
   bind();
-  const demo = preview && params.get('demo') === '1' && params.get('screen') !== 'empty';
-  if (demo) {
-    state.notes = demoNotes();
-    state.scope = params.get('scope') === 'all' ? 'all' : 'site';
-  } else {
-    try {
-      const data = await storage.get({ notes: [], scope: 'site' });
+  try {
+    const data = await storage.get({ notes: [], scope: 'site', language: 'zh', lock: null });
+    state.language = setLanguage(params.get('lang') || data.language || 'zh');
+    state.lock = sanitizeLock(data.lock);
+    state.unlocked = state.lock ? await readSessionUnlocked() : true;
+    const demo = preview && params.get('demo') === '1' && params.get('screen') !== 'empty';
+    if (demo) {
+      state.notes = demoNotes();
+      state.scope = params.get('scope') === 'all' ? 'all' : 'site';
+    } else {
       state.notes = sanitizeNotes(data.notes);
       state.scope = data.scope === 'all' ? 'all' : 'site';
-    } catch {
-      toast('没有读到已保存的备忘');
     }
+  } catch {
+    state.language = setLanguage('zh');
+    toast(t('loadFailed'));
   }
+  applyStaticI18n();
+  mountGatePin();
+  await syncContextMenuTitle();
   await refreshHost();
   render();
-  if (preview && params.get('screen') === 'editor') {
-    const note = state.notes.find((item) => item.host === state.currentHost) || state.notes[0];
-    if (note) openEditor(note, false);
+  updateLockGate();
+  if (!state.lock || state.unlocked) {
+    if (preview && params.get('screen') === 'editor') {
+      const note = state.notes.find((item) => item.host === state.currentHost) || state.notes[0];
+      if (note) openEditor(note, false);
+    } else if (preview && params.get('screen') === 'settings') {
+      openSettings();
+    }
   }
   listenForTabs();
   listenForStorage();

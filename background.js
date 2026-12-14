@@ -1,6 +1,7 @@
 import { countForHost, hostFromUrl, noteFromSelection, sanitizeNotes } from './lib/model.js';
+import { setLanguage, t } from './lib/i18n.js';
 
-// 角标只看当前标签页的域名。右键「存为备忘」把选中文字写进本机，不上传，也不保存浏览记录。
+// 角标只看当前标签页的域名。右键保存选中文字到本机，不上传，也不保存浏览记录。
 
 let cachedNotes = null;
 
@@ -10,6 +11,12 @@ async function notes() {
     cachedNotes = sanitizeNotes(data.notes);
   }
   return cachedNotes;
+}
+
+async function menuTitle() {
+  const data = await chrome.storage.local.get({ language: 'zh' });
+  setLanguage(data.language);
+  return t('saveSelection');
 }
 
 function badgeText(count) {
@@ -35,25 +42,26 @@ function setupBadge() {
   chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
 }
 
-function installMenu() {
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: 'save-selection',
-      title: '存为备忘',
-      contexts: ['selection'],
-      documentUrlPatterns: ['http://*/*', 'https://*/*'],
-    });
+async function installMenu() {
+  const title = await menuTitle();
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({
+    id: 'save-selection',
+    title,
+    contexts: ['selection'],
+    documentUrlPatterns: ['http://*/*', 'https://*/*'],
   });
 }
 
 chrome.runtime.onInstalled.addListener(() => {
   setupBadge();
-  installMenu();
+  installMenu().catch(() => {});
   updateAllTabs();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   setupBadge();
+  installMenu().catch(() => {});
   updateAllTabs();
 });
 
@@ -67,9 +75,14 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.notes) return;
-  cachedNotes = sanitizeNotes(changes.notes.newValue || []);
-  updateAllTabs().catch(() => {});
+  if (area !== 'local') return;
+  if (changes.notes) {
+    cachedNotes = sanitizeNotes(changes.notes.newValue || []);
+    updateAllTabs().catch(() => {});
+  }
+  if (changes.language) {
+    installMenu().catch(() => {});
+  }
 });
 
 let saveChain = Promise.resolve();
