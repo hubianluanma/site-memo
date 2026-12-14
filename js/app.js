@@ -21,7 +21,7 @@ import {
   sanitizeNotes,
   splitTags,
 } from '../lib/model.js';
-import { languageLabel, setLanguage, t } from '../lib/i18n.js';
+import { htmlLang, languageLabel, setLanguage, t } from '../lib/i18n.js';
 import { createLock, isValidPasscode, normalizePasscode, sanitizeLock, verifyLock } from '../lib/lock.js';
 
 const params = new URLSearchParams(location.search);
@@ -55,8 +55,12 @@ const languageBtn = $('languageBtn');
 const lockChangeBtn = $('lockChangeBtn');
 const lockDisableBtn = $('lockDisableBtn');
 const langZhBtn = $('langZhBtn');
+const langHantBtn = $('langHantBtn');
+const langJaBtn = $('langJaBtn');
 const langEnBtn = $('langEnBtn');
 const langZhCheck = $('langZhCheck');
+const langHantCheck = $('langHantCheck');
+const langJaCheck = $('langJaCheck');
 const langEnCheck = $('langEnCheck');
 const languageValue = $('languageValue');
 const lockBtn = $('lockBtn');
@@ -212,7 +216,7 @@ function text(id, value) {
 }
 
 function applyStaticI18n() {
-  document.documentElement.lang = state.language === 'en' ? 'en' : 'zh-CN';
+  document.documentElement.lang = htmlLang(state.language);
   document.title = t('appName');
   const backLabel = settingsBackBtn?.querySelector('span');
   if (backLabel) backLabel.textContent = t('back');
@@ -256,8 +260,10 @@ function applyStaticI18n() {
   lockValue.textContent = state.lock ? t('lockOn') : t('lockOff');
   text('lockChangeLabel', t('lockChange'));
   text('lockDisableLabel', t('lockDisable'));
-  text('langZhLabel', t('languageZh'));
-  text('langEnLabel', t('languageEn'));
+  text('langZhLabel', languageLabel('zh'));
+  text('langHantLabel', languageLabel('zh-Hant'));
+  text('langJaLabel', languageLabel('ja'));
+  text('langEnLabel', languageLabel('en'));
   syncSettingsChrome();
   lockGateTitle.textContent = t('lockTitle');
   lockGateHint.textContent = t('lockHint');
@@ -440,6 +446,8 @@ function syncSettingsChrome() {
   if (settingsLockPane) settingsLockPane.hidden = pane !== 'lock';
   if (settingsLanguagePane) settingsLanguagePane.hidden = pane !== 'language';
   if (langZhCheck) langZhCheck.hidden = state.language !== 'zh';
+  if (langHantCheck) langHantCheck.hidden = state.language !== 'zh-Hant';
+  if (langJaCheck) langJaCheck.hidden = state.language !== 'ja';
   if (langEnCheck) langEnCheck.hidden = state.language !== 'en';
   if (!title || !backLabel) return;
   if (pane === 'lock') {
@@ -1058,7 +1066,8 @@ async function importNotes(file) {
   const parts = [];
   if (merged.added) parts.push(t('importAdded', { count: merged.added }));
   if (merged.updated) parts.push(t('importUpdated', { count: merged.updated }));
-  toast(parts.join(state.language === 'en' ? ', ' : '，'));
+  const separator = state.language === 'en' ? ', ' : state.language === 'ja' ? '、' : '，';
+  toast(parts.join(separator));
 }
 
 function actionButton(text, onClick) {
@@ -1539,6 +1548,8 @@ function bind() {
   settingsBackBtn.addEventListener('click', handleSettingsBack);
   languageBtn.addEventListener('click', () => showSettingsPane('language'));
   langZhBtn.addEventListener('click', () => { chooseLanguage('zh'); });
+  langHantBtn.addEventListener('click', () => { chooseLanguage('zh-Hant'); });
+  langJaBtn.addEventListener('click', () => { chooseLanguage('ja'); });
   langEnBtn.addEventListener('click', () => { chooseLanguage('en'); });
   lockBtn.addEventListener('click', () => {
     if (state.lock) showSettingsPane('lock');
