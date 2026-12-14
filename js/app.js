@@ -42,7 +42,10 @@ const scopeSite = $('scopeSite');
 const scopeAll = $('scopeAll');
 const searchInput = $('searchInput');
 const searchClear = $('searchClear');
+const tagRail = $('tagRail');
 const tagScroller = $('tagScroller');
+const tagPrev = $('tagPrev');
+const tagNext = $('tagNext');
 const listScroll = $('listScroll');
 const listContent = $('listContent');
 const settingsScreen = $('settingsScreen');
@@ -243,6 +246,8 @@ function applyStaticI18n() {
   pinSwitch?.setAttribute('aria-label', t('pin'));
   useHostBtn.textContent = t('useCurrentHost');
   text('tagsLabel', t('tags'));
+  tagPrev?.setAttribute('aria-label', t('tagsPrev'));
+  tagNext?.setAttribute('aria-label', t('tagsNext'));
   deleteBtn.textContent = t('deleteNote');
   menuCopy.textContent = t('copy');
   menuDelete.textContent = t('delete');
@@ -759,7 +764,7 @@ function renderTagFilters() {
   const tags = allTags(scoped);
   if (state.tag && !tags.some((tag) => sameTag(tag, state.tag))) state.tag = null;
   tagScroller.replaceChildren();
-  tagScroller.hidden = tags.length === 0;
+  tagRail.hidden = tags.length === 0;
   for (const tag of tags) {
     const pressed = Boolean(state.tag && sameTag(state.tag, tag));
     const button = document.createElement('button');
@@ -774,7 +779,22 @@ function renderTagFilters() {
     });
     tagScroller.append(button);
   }
-  tagScroller.classList.toggle('is-overflowing', tagScroller.scrollWidth > tagScroller.clientWidth + 2);
+  if (!tagRail.hidden) requestAnimationFrame(updateTagScroll);
+}
+
+function updateTagScroll() {
+  const overflow = tagScroller.scrollWidth > tagScroller.clientWidth + 2;
+  const atStart = tagScroller.scrollLeft <= 2;
+  const atEnd = tagScroller.scrollLeft + tagScroller.clientWidth >= tagScroller.scrollWidth - 2;
+  tagScroller.classList.toggle('can-left', overflow && !atStart);
+  tagScroller.classList.toggle('can-right', overflow && !atEnd);
+  tagPrev.hidden = !overflow || atStart;
+  tagNext.hidden = !overflow || atEnd;
+}
+
+function nudgeTags(direction) {
+  const step = Math.max(96, Math.round(tagScroller.clientWidth * 0.72));
+  tagScroller.scrollBy({ left: direction * step, behavior: 'smooth' });
 }
 
 function renderNotes() {
@@ -1690,10 +1710,18 @@ function bind() {
     if (!rowMenu.hidden) closeMenu();
   });
   window.addEventListener('resize', () => {
-    if (!tagScroller.hidden) {
-      tagScroller.classList.toggle('is-overflowing', tagScroller.scrollWidth > tagScroller.clientWidth + 2);
-    }
+    if (!tagRail.hidden) updateTagScroll();
   });
+  tagScroller.addEventListener('scroll', updateTagScroll, { passive: true });
+  tagScroller.addEventListener('wheel', (event) => {
+    if (tagRail.hidden || tagScroller.scrollWidth <= tagScroller.clientWidth + 2) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (!delta) return;
+    event.preventDefault();
+    tagScroller.scrollBy({ left: delta, behavior: 'auto' });
+  }, { passive: false });
+  tagPrev.addEventListener('click', () => nudgeTags(-1));
+  tagNext.addEventListener('click', () => nudgeTags(1));
   document.addEventListener('pointerdown', (event) => {
     if (!rowMenu.hidden && !event.target.closest('#rowMenu') && !event.target.closest('.more-btn')) closeMenu();
     if (suggest.hidden) return;

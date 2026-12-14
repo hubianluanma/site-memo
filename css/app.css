@@ -342,17 +342,43 @@ input, textarea { color: inherit; }
   color: white;
 }
 
+.tag-rail {
+  position: relative;
+}
 .tag-scroller {
   display: flex;
   gap: 8px;
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
-.tag-scroller.is-overflowing {
-  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+.tag-scroller.can-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.tag-scroller.can-left {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+.tag-scroller.can-left.can-right {
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 .tag-scroller::-webkit-scrollbar { display: none; }
+.tag-nudge {
+  position: absolute;
+  top: 3px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--label);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  display: grid;
+  place-items: center;
+}
+.tag-nudge-next { right: 0; }
+#tagPrev { left: 0; }
+.tag-nudge:active { opacity: 0.6; }
 .filter-chip {
   flex: none;
   max-width: 8.5em;
